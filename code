@@ -1,0 +1,104 @@
+import pandas as pd
+import seaborn as sns
+import matplotlib.pyplot as plt
+
+# ML imports
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.svm import LinearSVC
+from sklearn.metrics import classification_report, confusion_matrix, accuracy_score
+
+# 1️⃣ Load dataset
+df = pd.read_csv("fraud.csv")
+print("Dataset shape:", df.shape)
+print("Columns:\n", df.columns)
+
+# 2️⃣ Split features and target
+X = df.drop("is_fraud", axis=1)
+y = df["is_fraud"]
+
+# 3️⃣ Identify numeric and categorical features
+numeric_features = df.select_dtypes(include=['int64', 'float64']).columns.tolist()
+numeric_features.remove('is_fraud')  # Remove target from numeric features
+categorical_features = df.select_dtypes(include=['object']).columns.tolist()
+
+print("Numeric columns:", numeric_features)
+print("Categorical columns:", categorical_features)
+
+# 4️⃣ Preprocessing pipelines
+numeric_transformer = StandardScaler()
+categorical_transformer = OneHotEncoder(handle_unknown='ignore')
+
+preprocessor = ColumnTransformer(
+    transformers=[
+        ('num', numeric_transformer, numeric_features),
+        ('cat', categorical_transformer, categorical_features)
+    ])
+
+# 5️⃣ Train-test split
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+# 6️⃣ Define models
+models = {
+    "Logistic Regression": LogisticRegression(max_iter=1000),
+    "Random Forest": RandomForestClassifier(n_estimators=100, random_state=42),
+    "SVM": LinearSVC(max_iter=10000)
+}
+
+# 7️⃣ Train and evaluate each model
+for name, model in models.items():
+    clf = Pipeline(steps=[('preprocessor', preprocessor),
+                          ('model', model)])
+    print(f"\nTraining {name}...")
+    clf.fit(X_train, y_train)
+    y_pred = clf.predict(X_test)
+    
+    print(f"\n=== {name} Results ===")
+    print("Accuracy:", accuracy_score(y_test, y_pred))
+    print("Confusion Matrix:\n", confusion_matrix(y_test, y_pred))
+    print("Classification Report:\n", classification_report(y_test, y_pred))
+
+# 8️⃣ Make predictions on a new transaction example
+new_transaction = pd.DataFrame({
+    'Unnamed: 0': [555720],
+    'trans_date_trans_time': ['2021-01-01 12:00:00'],
+    'cc_num': [1234567890123456],
+    'merchant': ['Amazon'],
+    'category': ['shopping'],
+    'amt': [250.50],
+    'first': ['John'],
+    'last': ['Doe'],
+    'gender': ['M'],
+    'street': ['123 Main St'],
+    'city': ['New York'],
+    'state': ['NY'],
+    'zip': [10001],
+    'lat': [40.7128],
+    'long': [-74.0060],
+    'city_pop': [8000000],
+    'job': ['Engineer'],
+    'dob': ['1990-01-01'],
+    'trans_num': ['TX555720'],
+    'unix_time': [1609502400],
+    'merch_lat': [40.7128],
+    'merch_long': [-74.0060]
+})
+
+# Train Random Forest on full dataset for prediction
+rf_pipeline = Pipeline(steps=[('preprocessor', preprocessor),
+                              ('model', RandomForestClassifier(n_estimators=100, random_state=42))])
+rf_pipeline.fit(X, y)
+
+prediction = rf_pipeline.predict(new_transaction)
+print("\nPrediction for new transaction (0 = Not Fraud, 1 = Fraud):", prediction[0])
+
+# 9️⃣ Visualize fraud distribution
+sns.countplot(x='is_fraud', data=df)
+plt.title("Fraud vs Non-Fraud Transactions")
+plt.show()
